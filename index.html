@@ -241,18 +241,6 @@ button.alt:active { box-shadow:0 3px 0 #141e24; }
   color:var(--yellow);
 }
 
-.streak-badge {
-  display:inline-flex;
-  align-items:center;
-  gap:3px;
-  background:#2a1f0a;
-  color:#ffb347;
-  border-radius:99px;
-  padding:2px 8px;
-  font-weight:900;
-  font-size:11px;
-}
-
 @media(max-height:560px) {
   #app { gap:3px; }
   .top { height:30px; flex-basis:30px; }
@@ -295,12 +283,11 @@ button.alt:active { box-shadow:0 3px 0 #141e24; }
         <div class="tutorial-box">
           <strong>How to play:</strong><br>
           • Swipe (or use arrow keys) to drive the taxi.<br>
-          • Follow the <strong>yellow dotted route</strong> to the 🏁 finish.<br>
-          • Pick up 👤 passengers on the route for cash.<br>
-          • Keep a 🔥 streak of on-route pickups for bonus cash!<br>
+          • The yellow route leads to the <strong>next passenger</strong>, then the 🏁 finish.<br>
+          • Keep a 🔥 streak of on-route pickups for bonus cash — streaks carry over!<br>
           • Watch your ⛽ fuel — each move costs 1%.<br>
-          • Refuel at off-route ⛽ stations using your cash.<br>
-          • Fuel carries over between routes — manage it!
+          • ⛽ stations and the 🟢 start are <strong>safe zones</strong>.<br>
+          • <strong>Fuel price and bribe cost rise as you progress!</strong>
         </div>
         <button id="startBtn">START DRIVE</button>
       </div>
@@ -355,7 +342,7 @@ button.alt:active { box-shadow:0 3px 0 #141e24; }
     <div class="overlay" id="refillScreen">
       <div class="panel">
         <div style="font-size:42px">⛽</div>
-        <div class="eyebrow">FUEL STATION</div>
+        <div class="eyebrow">FUEL STATION — SAFE ZONE</div>
         <h1>REFILL<br><span style="color:var(--yellow)">TANK?</span></h1>
         <div class="sub" id="refillSub">Fuel is R1 per 1%. You have R0.</div>
         <div class="row">
@@ -381,7 +368,7 @@ button.alt:active { box-shadow:0 3px 0 #141e24; }
   </main>
 
   <footer class="hint">
-    SWIPE TO DRIVE &nbsp;·&nbsp; KEEP YOUR STREAK &nbsp;·&nbsp; REFILL AT GAS STATIONS
+    SWIPE TO DRIVE &nbsp;·&nbsp; NEXT-PASSENGER ROUTE &nbsp;·&nbsp; SAFE ZONES: ⛽ &amp; START
   </footer>
 
 </div>
@@ -415,6 +402,9 @@ let maze = [];
 let route = [];
 let routeSet = new Set();
 
+let segmentRoute = [];
+let segmentSet = new Set();
+
 let player = { x: 0, y: 0 };
 let cops = [];
 let passengers = [];
@@ -429,20 +419,43 @@ let steps = 0;
 let fuel = 100;
 let cash = 0;
 const PASSENGER_REWARD = 20;
-const BRIBE_COST = 100;
-const FUEL_COST_PER_PERCENT = 1;
+const FUEL_COST_PER_PERCENT_BASE = 1;
+const BRIBE_COST_BASE = 100;
 
-/* streak system */
-let streak = 0;          // consecutive on-route passenger pickups
-let bestStreak = 0;      // best streak this run (tracked for finish screen)
-const STREAK_BONUS_START = 2; // streak of 2+ gives bonus
-// Bonus = streak * 10 * multiplier. e.g. streak 3 = R30 bonus on top of R20.
+/* ---------- DYNAMIC PRICE SCALING ----------
+   Both fuel price and bribe cost now rise as the game gets harder.
+
+   Fuel price: starts at R1 per 1% and increases every 2 routes.
+   Bribe cost: starts at R100 and increases with every successful
+   bribe (and also a little with level). Each bribe you pay makes
+   the next bribe more expensive, so repeated bribes get costly. */
+
+let caughtCount = 0;       // number of times you've been caught this run
+let bribeCount = 0;        // number of times you've actually paid a bribe
+
+function currentFuelPrice() {
+  // R1 base, +R1 every 2 levels. So level 1-2: R1, 3-4: R2, 5-6: R3...
+  return FUEL_COST_PER_PERCENT_BASE + Math.floor((level - 1) / 2);
+}
+
+function currentBribeCost() {
+  // Base R100, then +R75 per prior bribe, then +R25 per level past 3.
+  // This makes repeated bribes and deeper routes genuinely expensive.
+  const bribeEscalation = bribeCount * 75;
+  const levelEscalation = Math.max(0, level - 3) * 25;
+  return BRIBE_COST_BASE + bribeEscalation + levelEscalation;
+}
+
+/* streak system — persists across levels */
+let streak = 0;
+let bestStreak = 0;
+const STREAK_BONUS_START = 2;
 function streakBonus(n) {
   if (n < STREAK_BONUS_START) return 0;
   return (n - 1) * 10;
 }
 
-/* cop grace — cops cannot catch you within this many steps of the route start */
+/* cop grace */
 const COP_GRACE_STEPS = 6;
 
 /* bribe / ad state */
@@ -470,7 +483,10 @@ let copMoveTimer = 0;
 const COP_MOVE_INTERVAL = 0.95;
 
 /* popup notifications */
-let popups = []; // { text, x, y, age, color }
+let popups = [];
+
+/* SAFE ZONES */
+let safeZoneSet = new Set();
 
 /* directions: 0=up, 1=right, 2=down, 3=left */
 const DIRS = [
@@ -486,10 +502,7 @@ const DIRS = [
 
 const LEVELS = [
   {
-    gridSize: 5,
-    passengerCount: 0,
-    gasCount: 0,
-    copCount: 0,
+    gridSize: 5, passengerCount: 0, gasCount: 0, copCount: 0,
     intro: {
       eyebrow: 'ROUTE 01 — THE BASICS',
       title: 'LET\'S<br><span style="color:var(--yellow)">DRIVE.</span>',
@@ -498,63 +511,48 @@ const LEVELS = [
     }
   },
   {
-    gridSize: 5,
-    passengerCount: 1,
-    gasCount: 0,
-    copCount: 0,
+    gridSize: 5, passengerCount: 1, gasCount: 0, copCount: 0,
     intro: {
       eyebrow: 'ROUTE 02 — YOUR FIRST FARE',
       title: 'PICK UP A<br><span style="color:var(--yellow)">PASSENGER.</span>',
-      sub: 'Passengers wait on your route and pay you when you drive over them.',
-      box: '<strong>New this route:</strong><br>• A 👤 passenger is waiting <strong>on the yellow route</strong>.<br>• Drive over them to pick them up.<br>• You earn <strong>R20</strong> per passenger.<br>• Your cash is shown in the top bar.'
+      sub: 'The route now leads you to the passenger, then to the finish.',
+      box: '<strong>New this route:</strong><br>• A 👤 passenger is waiting <strong>on the yellow route</strong>.<br>• The route shows the way to the passenger first.<br>• After pickup, it redirects to the 🏁 finish.<br>• You earn <strong>R20</strong> per passenger.'
     }
   },
   {
-    gridSize: 7,
-    passengerCount: 2,
-    gasCount: 1,
-    copCount: 0,
+    gridSize: 7, passengerCount: 2, gasCount: 1, copCount: 0,
     intro: {
       eyebrow: 'ROUTE 03 — FUEL & CASH',
       title: 'FILL<br><span style="color:var(--yellow)">YOUR TANK.</span>',
       sub: 'Each move uses 1% fuel. Detour to a gas station to refuel.',
-      box: '<strong>New this route:</strong><br>• Every move costs <strong>1% fuel</strong>.<br>• ⛽ gas stations are <strong>off the route</strong> — you must detour.<br>• Fuel costs <strong>R1 per 1%</strong>.<br>• <strong>Your fuel carries over between routes!</strong>'
+      box: '<strong>New this route:</strong><br>• Every move costs <strong>1% fuel</strong>.<br>• ⛽ gas stations are <strong>off the route</strong> — detour to them.<br>• Fuel costs <strong>R1 per 1%</strong> (price rises later!).<br>• <strong>Your fuel carries over between routes!</strong>'
     }
   },
   {
-    gridSize: 7,
-    passengerCount: 3,
-    gasCount: 2,
-    copCount: 0,
+    gridSize: 7, passengerCount: 3, gasCount: 2, copCount: 0,
     intro: {
       eyebrow: 'ROUTE 04 — STREAKS',
       title: 'KEEP THE<br><span style="color:var(--yellow)">STREAK.</span>',
       sub: 'Consecutive on-route pickups earn bonus cash.',
-      box: '<strong>New this route:</strong><br>• Pick up passengers <strong>without leaving the route</strong>.<br>• Each consecutive pickup increases your 🔥 streak.<br>• Streak 2+: bonus cash <strong>R10 × (streak−1)</strong>.<br>• Leaving the route resets your streak to 0.'
+      box: '<strong>New this route:</strong><br>• Pick up passengers <strong>without leaving the route</strong>.<br>• Each consecutive pickup increases your 🔥 streak.<br>• Streak 2+: bonus cash <strong>R10 × (streak−1)</strong>.<br>• The route redirects after each pickup — keep following it!'
     }
   },
   {
-    gridSize: 7,
-    passengerCount: 3,
-    gasCount: 2,
-    copCount: 1,
+    gridSize: 7, passengerCount: 3, gasCount: 2, copCount: 1,
     intro: {
-      eyebrow: 'ROUTE 05 — HEAT',
+      eyebrow: 'ROUTE 05 — HEAT & SAFE ZONES',
       title: 'WATCH OUT<br><span style="color:var(--yellow)">FOR COPS.</span>',
-      sub: 'The police are onto you. Keep moving.',
-      box: '<strong>New this route:</strong><br>• A 🚓 cop will chase you through the maze.<br>• <strong>Cops can\'t catch you in the first few moves.</strong><br>• If caught, bribe them for R100 or watch an ad.<br>• Keep your cash up — you\'ll need it.'
+      sub: 'Cops chase you — but some places are safe.',
+      box: '<strong>New this route:</strong><br>• A 🚓 cop will chase you through the maze.<br>• <strong>Cops can\'t catch you in the first few moves.</strong><br>• ⛽ Gas stations and the 🟢 start cell are <strong>SAFE ZONES</strong>.<br>• Bribes start at R100 — but <strong>each bribe makes the next one pricier!</strong>'
     }
   },
   {
-    gridSize: 9,
-    passengerCount: 4,
-    gasCount: 2,
-    copCount: 1,
+    gridSize: 9, passengerCount: 4, gasCount: 2, copCount: 1,
     intro: {
       eyebrow: 'ROUTE 06 — FULL RUN',
       title: 'THE FULL<br><span style="color:var(--yellow)">EXPERIENCE.</span>',
       sub: 'Passengers, fuel, cops, streaks — everything is in play.',
-      box: '<strong>This route:</strong><br>• A bigger maze with more to manage.<br>• Pick up passengers, detour to refuel, avoid cops.<br>• Keep your streak alive for big bonuses.<br>• Good luck, driver.'
+      box: '<strong>This route:</strong><br>• A bigger maze with more to manage.<br>• Follow the route to each passenger, then the finish.<br>• Use ⛽ safe zones and the 🟢 start as escape spots.<br>• Prices are climbing — plan your fuel carefully!'
     }
   }
 ];
@@ -572,7 +570,7 @@ function getLevelConfig(lvl) {
       eyebrow: 'ROUTE ' + String(lvl).padStart(2, '0'),
       title: 'KEEP<br><span style="color:var(--yellow)">DRIVING.</span>',
       sub: 'The city keeps growing. Stay sharp.',
-      box: '<strong>This route:</strong><br>• A bigger maze and more hazards.<br>• Manage fuel, fares, and police.<br>• Keep your streak for bonus cash.<br>• Reach the 🏁 to finish.'
+      box: '<strong>This route:</strong><br>• A bigger maze and more hazards.<br>• Follow the route to each passenger, then the finish.<br>• Safe zones: ⛽ and the 🟢 start.<br>• Fuel and bribe prices keep rising.'
     }
   };
 }
@@ -599,13 +597,7 @@ function showAdOverlay(text, duration) {
 }
 
 function addPopup(text, gx, gy, color) {
-  popups.push({
-    text,
-    x: gx,
-    y: gy,
-    age: 0,
-    color: color || '#ffd34e'
-  });
+  popups.push({ text, x: gx, y: gy, age: 0, color: color || '#ffd34e' });
 }
 
 /* ---------- resize ---------- */
@@ -644,6 +636,59 @@ function canMove(x, y, i) {
   return !cell(x, y).walls[i];
 }
 
+function isSafeZone(x, y) {
+  return safeZoneSet.has(key(x, y));
+}
+
+function rebuildSafeZones() {
+  safeZoneSet = new Set();
+  safeZoneSet.add(key(0, 0));
+  gasStations.forEach(g => safeZoneSet.add(key(g.x, g.y)));
+}
+
+/* ---------- segment route ---------- */
+
+function recomputeSegmentRoute() {
+  if (!maze.length) return;
+
+  const finish = { x: gridSize - 1, y: gridSize - 1 };
+  const remaining = passengers.filter(p => !p.got);
+
+  let target;
+
+  if (remaining.length === 0) {
+    target = finish;
+  } else {
+    let bestPath = null;
+    let bestDist = Infinity;
+
+    remaining.forEach(p => {
+      const path = findPath({ x: player.x, y: player.y }, { x: p.x, y: p.y });
+      if (path.length > 0 && path.length < bestDist) {
+        bestDist = path.length;
+        bestPath = path;
+      }
+    });
+
+    if (bestPath && bestPath.length > 1) {
+      segmentRoute = bestPath;
+      segmentSet = new Set(bestPath.map(p => key(p.x, p.y)));
+      return;
+    }
+
+    target = finish;
+  }
+
+  const path = findPath({ x: player.x, y: player.y }, target);
+  if (path.length > 1) {
+    segmentRoute = path;
+    segmentSet = new Set(path.map(p => key(p.x, p.y)));
+  } else {
+    segmentRoute = [target];
+    segmentSet = new Set([key(target.x, target.y)]);
+  }
+}
+
 /* ---------- maze generation ---------- */
 
 function generateMaze(config) {
@@ -662,7 +707,6 @@ function generateMaze(config) {
 
   while (stack.length) {
     const p = stack[stack.length - 1];
-
     const options = DIRS.filter((d, i) => {
       const nx = p.x + d.x;
       const ny = p.y + d.y;
@@ -673,7 +717,6 @@ function generateMaze(config) {
       const d = options[Math.floor(Math.random() * options.length)];
       const nx = p.x + d.x;
       const ny = p.y + d.y;
-
       cell(p.x, p.y).walls[d.wall] = false;
       cell(nx, ny).walls[d.opp] = false;
       cell(nx, ny).visited = true;
@@ -683,7 +726,6 @@ function generateMaze(config) {
     }
   }
 
-  // Extra loops / shortcuts.
   for (let y = 0; y < gridSize; y++) {
     for (let x = 0; x < gridSize; x++) {
       for (let d = 0; d < 2; d++) {
@@ -720,7 +762,6 @@ function generateMaze(config) {
   playerVisual = { x: 0, y: 0 };
   playerFacing = 1;
 
-  // Cops — spawn outside grace zone.
   cops = [];
   let copAttempts = 0;
   while (cops.length < config.copCount && copAttempts < 500) {
@@ -741,8 +782,7 @@ function generateMaze(config) {
     cops.push({
       x: pos.x, y: pos.y,
       vx: pos.x, vy: pos.y,
-      facing,
-      lastDir: facing
+      facing, lastDir: facing
     });
   }
   while (cops.length < config.copCount) {
@@ -753,7 +793,6 @@ function generateMaze(config) {
     });
   }
 
-  // Passengers on route.
   passengers = [];
   if (config.passengerCount > 0 && route.length > 2) {
     const total = config.passengerCount;
@@ -769,7 +808,6 @@ function generateMaze(config) {
     }
   }
 
-  // Gas stations off route.
   gasStations = [];
   let attempts = 0;
   while (gasStations.length < config.gasCount && attempts < 500) {
@@ -792,6 +830,8 @@ function generateMaze(config) {
     gasStations.push({ x: gx, y: gy });
   }
 
+  rebuildSafeZones();
+
   steps = 0;
   ended = false;
 
@@ -801,6 +841,8 @@ function generateMaze(config) {
 
   copMoveTimer = 0;
   popups = [];
+
+  recomputeSegmentRoute();
 }
 
 /* ---------- pathfinding (BFS) ---------- */
@@ -867,9 +909,7 @@ function movePlayer(i) {
 
   const onRoute = routeSet.has(key(player.x, player.y));
 
-  // Streak logic — only on-route pickups count.
-  // Leaving the route breaks the streak immediately.
-  if (!onRoute) {
+  if (!onRoute && !isSafeZone(player.x, player.y)) {
     if (streak > 0) {
       addPopup('STREAK LOST', player.x, player.y, '#ff5d62');
       streak = 0;
@@ -877,10 +917,12 @@ function movePlayer(i) {
     }
   }
 
-  // Passenger pickup.
+  let pickedUpPassenger = false;
+
   passengers.forEach(p => {
     if (!p.got && p.x === player.x && p.y === player.y) {
       p.got = true;
+      pickedUpPassenger = true;
 
       if (onRoute) {
         streak++;
@@ -895,7 +937,6 @@ function movePlayer(i) {
           addPopup('+' + total, player.x, player.y, '#7bdc8a');
         }
       } else {
-        // Off-route pickup — no streak, but still get base fare.
         cash += PASSENGER_REWARD;
         streak = 0;
         addPopup('+' + PASSENGER_REWARD + ' (off-route)', player.x, player.y, '#7bdc8a');
@@ -903,6 +944,10 @@ function movePlayer(i) {
       updateHUD();
     }
   });
+
+  if (pickedUpPassenger) {
+    recomputeSegmentRoute();
+  }
 
   gasStations.forEach(g => {
     if (g.x === player.x && g.y === player.y) {
@@ -922,27 +967,27 @@ function showRefillScreen() {
   const payBtn = document.getElementById('refillBtn');
   const adBtn = document.getElementById('adRefillBtn');
 
-  const maxAffordable = Math.min(100 - fuel, cash);
+  const price = currentFuelPrice();
+  const maxAffordable = Math.floor(Math.min(100 - fuel, cash / price));
   const canAfford = maxAffordable > 0;
 
-  sub.textContent = `Fuel costs R${FUEL_COST_PER_PERCENT} per 1%. You have R${cash}. Tank: ${Math.round(fuel)}%.`;
+  sub.textContent = `Fuel is R${price} per 1%. You have R${cash}. Tank: ${Math.round(fuel)}%.`;
 
   payBtn.disabled = !canAfford;
   payBtn.style.opacity = canAfford ? 1 : 0.5;
   payBtn.textContent = canAfford
-    ? `REFILL ${maxAffordable}% — R${maxAffordable}`
+    ? `REFILL ${maxAffordable}% — R${maxAffordable * price}`
     : `NEED CASH TO REFILL`;
 
   adBtn.style.display = adUsedForFuel ? 'none' : '';
 }
 
-/* ---------- police AI (forward-only, busts you) ---------- */
+/* ---------- police AI ---------- */
 
 function updateCops(dt) {
   if (!started || ended || adOverlayActive) return;
   if (cops.length === 0) return;
 
-  // Smooth visual lerp toward logical grid position.
   cops.forEach(cop => {
     const dx = cop.x - cop.vx;
     const dy = cop.y - cop.vy;
@@ -958,10 +1003,10 @@ function updateCops(dt) {
     }
   });
 
-  // Bust check — runs every frame, not just on decisions.
-  // Uses visual distance so you can see the cop catch you.
   const inGrace = steps < COP_GRACE_STEPS;
-  if (!inGrace) {
+  const playerSafe = isSafeZone(player.x, player.y);
+
+  if (!inGrace && !playerSafe) {
     cops.forEach(cop => {
       const dx = cop.vx - playerVisual.x;
       const dy = cop.vy - playerVisual.y;
@@ -972,7 +1017,6 @@ function updateCops(dt) {
     });
   }
 
-  // Decision timer — cops choose a new cell every COP_MOVE_INTERVAL seconds.
   copMoveTimer += dt;
   if (copMoveTimer < COP_MOVE_INTERVAL) return;
   copMoveTimer = 0;
@@ -990,11 +1034,9 @@ function updateCops(dt) {
 
     let chosenDir;
 
-    // Prefer continuing forward.
     if (candidates.includes(cop.facing)) {
       chosenDir = cop.facing;
     } else {
-      // Otherwise turn toward the player using a dot-product score.
       const playerDx = player.x - cop.x;
       const playerDy = player.y - cop.y;
       let bestScore = -Infinity;
@@ -1017,28 +1059,33 @@ function updateCops(dt) {
 
 function handleCaught(copIndex) {
   if (adOverlayActive || ended) return;
+  if (isSafeZone(player.x, player.y)) return;
 
   ended = true;
   started = false;
   bribedCopIndex = copIndex;
 
-  // Streak is lost when busted.
   streak = 0;
+  caughtCount++;
   updateHUD();
 
+  const bribeCost = currentBribeCost();
   const sub = document.getElementById('bustedSub');
   const bribeBtn = document.getElementById('bribeBtn');
   const adBribeBtn = document.getElementById('adBribeBtn');
 
-  bribeBtn.disabled = cash < BRIBE_COST;
-  bribeBtn.style.opacity = cash < BRIBE_COST ? 0.5 : 1;
-  bribeBtn.textContent = cash >= BRIBE_COST
-    ? `BRIBE COP — R${BRIBE_COST}`
-    : `NEED R${BRIBE_COST} TO BRIBE`;
+  bribeBtn.disabled = cash < bribeCost;
+  bribeBtn.style.opacity = cash < bribeCost ? 0.5 : 1;
+  bribeBtn.textContent = cash >= bribeCost
+    ? `BRIBE COP — R${bribeCost}`
+    : `NEED R${bribeCost} TO BRIBE`;
 
   adBribeBtn.style.display = adUsedForBribe ? 'none' : '';
 
-  sub.textContent = `The cops caught up. Pay R${BRIBE_COST} to make one disappear, or watch an ad.`;
+  const historyNote = bribeCount > 0
+    ? ` (price rises with each bribe)`
+    : '';
+  sub.textContent = `The cops caught up. Pay R${bribeCost}${historyNote} to make one disappear, or watch an ad.`;
 
   show('bustedScreen');
 }
@@ -1055,7 +1102,10 @@ function checkFinish() {
     const streakText = bestStreak >= STREAK_BONUS_START
       ? ` Best streak: 🔥${bestStreak}.`
       : '';
-    sub.textContent = `You made it with R${cash} in fares. Fuel carried over: ${Math.round(fuel)}%.${streakText}`;
+    const streakCarry = streak > 0
+      ? ` Your 🔥${streak} streak carries to the next route!`
+      : '';
+    sub.textContent = `You made it with R${cash} in fares. Fuel carried over: ${Math.round(fuel)}%.${streakText}${streakCarry}`;
     show('finishScreen');
   }
 }
@@ -1069,7 +1119,6 @@ function update(dt) {
     return;
   }
 
-  // Smooth player visual.
   const pdx = player.x - playerVisual.x;
   const pdy = player.y - playerVisual.y;
   const pdist = Math.hypot(pdx, pdy);
@@ -1082,10 +1131,8 @@ function update(dt) {
     playerVisual.y = player.y;
   }
 
-  // Cops.
   updateCops(dt);
 
-  // Popups.
   popups.forEach(p => { p.age += dt; });
   popups = popups.filter(p => p.age < 1.2);
 }
@@ -1101,22 +1148,42 @@ function drawBackground() {
   ctx.fillRect(0, 0, W, H);
 }
 
+function drawSafeZones() {
+  safeZoneSet.forEach(k => {
+    const [x, y] = k.split(',').map(Number);
+    const px = ox + x * cellSize;
+    const py = oy + y * cellSize;
+
+    ctx.save();
+    const pulse = 0.08 + 0.05 * Math.sin(performance.now() * 0.003 + x + y);
+    ctx.fillStyle = '#7bdc8a';
+    ctx.globalAlpha = pulse;
+    ctx.fillRect(px + 1, py + 1, cellSize - 2, cellSize - 2);
+
+    ctx.globalAlpha = 0.35;
+    ctx.strokeStyle = '#7bdc8a';
+    ctx.lineWidth = Math.max(1, cellSize * 0.03);
+    ctx.strokeRect(px + 2, py + 2, cellSize - 4, cellSize - 4);
+    ctx.restore();
+  });
+}
+
 function drawRoute() {
-  if (route.length < 2) return;
+  if (segmentRoute.length < 2) return;
 
   ctx.save();
 
-  route.forEach(p => {
+  segmentRoute.forEach(p => {
     const x = ox + p.x * cellSize;
     const y = oy + p.y * cellSize;
     ctx.fillStyle = '#ffd34e';
-    ctx.globalAlpha = 0.10;
+    ctx.globalAlpha = 0.12;
     ctx.fillRect(x + 2, y + 2, cellSize - 4, cellSize - 4);
   });
   ctx.globalAlpha = 1;
 
   ctx.beginPath();
-  route.forEach((p, i) => {
+  segmentRoute.forEach((p, i) => {
     const x = ox + p.x * cellSize + cellSize / 2;
     const y = oy + p.y * cellSize + cellSize / 2;
     if (i === 0) ctx.moveTo(x, y);
@@ -1130,6 +1197,15 @@ function drawRoute() {
   ctx.setLineDash([cellSize * 0.14, cellSize * 0.18]);
   ctx.stroke();
   ctx.setLineDash([]);
+
+  const end = segmentRoute[segmentRoute.length - 1];
+  const ex = ox + end.x * cellSize + cellSize / 2;
+  const ey = oy + end.y * cellSize + cellSize / 2;
+  ctx.beginPath();
+  ctx.arc(ex, ey, cellSize * 0.16, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffd34e';
+  ctx.globalAlpha = 0.55;
+  ctx.fill();
 
   ctx.restore();
 }
@@ -1171,9 +1247,35 @@ function drawEmojiAt(icon, fx, fy, size, rotation) {
   ctx.restore();
 }
 
+function drawStartMarker() {
+  const cx = ox + 0 * cellSize + cellSize / 2;
+  const cy = oy + 0 * cellSize + cellSize / 2;
+
+  ctx.save();
+  ctx.strokeStyle = '#7bdc8a';
+  ctx.globalAlpha = 0.6;
+  ctx.lineWidth = Math.max(1.5, cellSize * 0.05);
+  ctx.beginPath();
+  ctx.arc(cx, cy, cellSize * 0.36, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  drawEmojiAt('🟢', 0, 0, cellSize * 0.4, 0);
+}
+
 function drawPassengers() {
   passengers.forEach(p => {
     if (p.got) return;
+    const cx = ox + p.x * cellSize + cellSize / 2;
+    const cy = oy + p.y * cellSize + cellSize / 2;
+    ctx.save();
+    ctx.fillStyle = '#ffd34e';
+    ctx.globalAlpha = 0.14 + 0.08 * Math.sin(performance.now() * 0.005 + p.x);
+    ctx.beginPath();
+    ctx.arc(cx, cy, cellSize * 0.42, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
     drawEmojiAt('👤', p.x, p.y, cellSize * 0.55, 0);
   });
 }
@@ -1185,9 +1287,9 @@ function drawGasStations() {
 
     ctx.save();
     ctx.fillStyle = '#7bdc8a';
-    ctx.globalAlpha = 0.18 + 0.08 * Math.sin(performance.now() * 0.004);
+    ctx.globalAlpha = 0.22 + 0.08 * Math.sin(performance.now() * 0.004);
     ctx.beginPath();
-    ctx.arc(cx, cy, cellSize * 0.4, 0, Math.PI * 2);
+    ctx.arc(cx, cy, cellSize * 0.42, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
     ctx.restore();
@@ -1227,6 +1329,15 @@ function drawPlayer() {
                   : (playerFacing === 2) ? Math.PI / 2
                   : (playerFacing === 3) ? Math.PI
                   : -Math.PI / 2;
+
+  if (isSafeZone(player.x, player.y) && !ended) {
+    const cx = ox + playerVisual.x * cellSize + cellSize / 2;
+    const cy = oy + playerVisual.y * cellSize + cellSize * 0.08;
+    ctx.font = `${cellSize * 0.3}px system-ui`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🛡️', cx, cy);
+  }
 
   drawEmojiAt('🚕', playerVisual.x, playerVisual.y, cellSize * 0.68, rotation);
 }
@@ -1297,8 +1408,10 @@ function draw() {
   if (!maze.length) return;
 
   drawBackground();
+  drawSafeZones();
   drawRoute();
   drawWalls();
+  drawStartMarker();
   drawPassengers();
   drawGasStations();
   drawDestination();
@@ -1330,10 +1443,11 @@ function startLevel() {
     fuel = 100;
     cash = 0;
     bestStreak = 0;
+    streak = 0;
+    caughtCount = 0;
+    bribeCount = 0;
   }
-  // Fuel, cash, streak persist across routes.
-
-  streak = 0;
+  // Fuel, cash, streak, caughtCount, bribeCount persist across routes.
 
   levelTag.textContent = 'ROUTE ' + String(level).padStart(2, '0');
   updateHUD();
@@ -1396,6 +1510,8 @@ document.getElementById('startBtn').onclick = () => {
   cash = 0;
   streak = 0;
   bestStreak = 0;
+  caughtCount = 0;
+  bribeCount = 0;
   startLevel();
 };
 
@@ -1422,12 +1538,16 @@ document.getElementById('fuelRetryBtn').onclick = () => {
 };
 
 document.getElementById('bribeBtn').onclick = () => {
-  if (cash < BRIBE_COST) return;
+  const bribeCost = currentBribeCost();
+  if (cash < bribeCost) return;
   if (bribedCopIndex < 0 || bribedCopIndex >= cops.length) return;
 
-  cash -= BRIBE_COST;
+  cash -= bribeCost;
+  bribeCount++;
   cops.splice(bribedCopIndex, 1);
   bribedCopIndex = -1;
+
+  addPopup('BRIBED R' + bribeCost, player.x, player.y, '#ffb347');
 
   updateHUD();
   show(null);
@@ -1453,10 +1573,11 @@ document.getElementById('adBribeBtn').onclick = () => {
 };
 
 document.getElementById('refillBtn').onclick = () => {
-  const maxAffordable = Math.min(100 - fuel, cash);
+  const price = currentFuelPrice();
+  const maxAffordable = Math.floor(Math.min(100 - fuel, cash / price));
   if (maxAffordable <= 0) return;
 
-  cash -= maxAffordable;
+  cash -= maxAffordable * price;
   fuel += maxAffordable;
 
   updateHUD();
