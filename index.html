@@ -1,0 +1,1522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#101820">
+<title>Uthutho Route Runner</title>
+
+<style>
+:root {
+  --bg:#101820;
+  --yellow:#ffd34e;
+  --white:#f7f8f5;
+  --red:#ff5d62;
+  --green:#7bdc8a;
+  --blue:#69b8dc;
+}
+
+* { box-sizing:border-box; }
+
+html,body {
+  margin:0;
+  width:100%;
+  height:100%;
+  overflow:hidden;
+  background:var(--bg);
+  color:var(--white);
+  font-family:Inter,system-ui,sans-serif;
+  touch-action:none;
+}
+
+#app {
+  width:100%;
+  height:100dvh;
+  max-width:620px;
+  margin:auto;
+  display:flex;
+  flex-direction:column;
+  padding:env(safe-area-inset-top) 10px env(safe-area-inset-bottom);
+  gap:7px;
+}
+
+.top {
+  height:38px;
+  flex:0 0 38px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:0 3px;
+  gap:6px;
+}
+
+.brand {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-weight:850;
+  font-size:14px;
+  flex-shrink:0;
+}
+
+.mark {
+  width:24px;
+  height:24px;
+  border-radius:8px;
+  background:var(--yellow);
+  display:grid;
+  place-items:center;
+  color:#17212a;
+}
+
+.stats {
+  display:flex;
+  align-items:center;
+  gap:5px;
+  flex-shrink:0;
+}
+
+.stat {
+  font-size:10px;
+  font-weight:800;
+  background:#1d2a33;
+  border:1px solid #30404a;
+  border-radius:99px;
+  padding:5px 8px;
+  display:flex;
+  align-items:center;
+  gap:4px;
+  white-space:nowrap;
+}
+
+.stat.fuel-low { color:var(--red); border-color:var(--red); }
+.stat.streak-hot {
+  color:#ffb347;
+  border-color:#ffb347;
+  box-shadow:0 0 10px rgba(255,179,71,0.35);
+}
+
+.pill {
+  font-size:10px;
+  color:#c2cdd0;
+  background:#1d2a33;
+  border:1px solid #30404a;
+  border-radius:99px;
+  padding:6px 9px;
+  white-space:nowrap;
+}
+
+#gameWrap {
+  position:relative;
+  flex:1;
+  min-height:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  border-radius:19px;
+  overflow:hidden;
+  background:#17232b;
+  border:1px solid #293740;
+}
+
+canvas {
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:contain;
+}
+
+.hint {
+  height:28px;
+  flex:0 0 28px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  color:#9ba9ae;
+  font-size:10px;
+  letter-spacing:.3px;
+  text-align:center;
+}
+
+.overlay {
+  position:absolute;
+  inset:0;
+  background:#101820ed;
+  display:none;
+  align-items:center;
+  justify-content:center;
+  padding:22px;
+  text-align:center;
+  z-index:10;
+}
+
+.overlay.show { display:flex; }
+
+.panel {
+  width:min(100%,330px);
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:12px;
+}
+
+.eyebrow {
+  font-size:10px;
+  letter-spacing:2.4px;
+  color:var(--yellow);
+  font-weight:800;
+}
+
+h1 {
+  font-size:clamp(26px,7vw,38px);
+  line-height:.98;
+  margin:0;
+  font-weight:950;
+  letter-spacing:-1.5px;
+}
+
+.sub {
+  font-size:12px;
+  color:#b4c0c4;
+  line-height:1.45;
+  max-width:260px;
+}
+
+button {
+  border:0;
+  border-radius:14px;
+  background:var(--yellow);
+  color:#17212a;
+  font-size:13px;
+  font-weight:900;
+  padding:13px 22px;
+  min-width:170px;
+  box-shadow:0 5px 0 #bd9226;
+  cursor:pointer;
+}
+
+button.alt {
+  background:#2a3a44;
+  color:var(--white);
+  box-shadow:0 5px 0 #141e24;
+}
+
+button.ghost {
+  background:transparent;
+  color:#9ba9ae;
+  box-shadow:none;
+  font-size:11px;
+  font-weight:700;
+  padding:6px;
+  min-width:0;
+}
+
+button:active {
+  transform:translateY(2px);
+  box-shadow:0 3px 0 #bd9226;
+}
+
+button.alt:active { box-shadow:0 3px 0 #141e24; }
+
+.row {
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap;
+  justify-content:center;
+}
+
+.tutorial-box {
+  background:#1d2a33;
+  border:1px solid #30404a;
+  border-radius:12px;
+  padding:12px;
+  font-size:11px;
+  color:#c2cdd0;
+  line-height:1.5;
+  text-align:left;
+  width:100%;
+}
+
+.tutorial-box strong {
+  color:var(--yellow);
+}
+
+.streak-badge {
+  display:inline-flex;
+  align-items:center;
+  gap:3px;
+  background:#2a1f0a;
+  color:#ffb347;
+  border-radius:99px;
+  padding:2px 8px;
+  font-weight:900;
+  font-size:11px;
+}
+
+@media(max-height:560px) {
+  #app { gap:3px; }
+  .top { height:30px; flex-basis:30px; }
+  .hint { height:21px; flex-basis:21px; }
+  .brand { font-size:12px; }
+  .stat { font-size:9px; padding:4px 6px; }
+}
+</style>
+</head>
+
+<body>
+<div id="app">
+
+  <header class="top">
+    <div class="brand">
+      <span class="mark">↗</span>
+      UTHUTHO
+    </div>
+    <div class="stats">
+      <div class="stat" id="streakStat">🔥 <span id="streakVal">0</span></div>
+      <div class="stat" id="fuelStat">⛽ <span id="fuelVal">100</span>%</div>
+      <div class="stat" id="cashStat">💰 R<span id="cashVal">0</span></div>
+      <div class="pill" id="levelTag">ROUTE 01</div>
+    </div>
+  </header>
+
+  <main id="gameWrap">
+    <canvas id="game"></canvas>
+
+    <!-- Start screen -->
+    <div class="overlay show" id="startScreen">
+      <div class="panel">
+        <div class="eyebrow">READY, DRIVER?</div>
+        <h1>FIND YOUR<br>
+          <span style="color:var(--yellow)">WAY HOME.</span>
+        </h1>
+        <div class="sub">
+          A simple driving game. Follow the route, pick up passengers, and keep an eye on your fuel.
+        </div>
+        <div class="tutorial-box">
+          <strong>How to play:</strong><br>
+          • Swipe (or use arrow keys) to drive the taxi.<br>
+          • Follow the <strong>yellow dotted route</strong> to the 🏁 finish.<br>
+          • Pick up 👤 passengers on the route for cash.<br>
+          • Keep a 🔥 streak of on-route pickups for bonus cash!<br>
+          • Watch your ⛽ fuel — each move costs 1%.<br>
+          • Refuel at off-route ⛽ stations using your cash.<br>
+          • Fuel carries over between routes — manage it!
+        </div>
+        <button id="startBtn">START DRIVE</button>
+      </div>
+    </div>
+
+    <!-- Level intro (tutorial) -->
+    <div class="overlay" id="levelIntroScreen">
+      <div class="panel">
+        <div class="eyebrow" id="introEyebrow">ROUTE 01</div>
+        <h1 id="introTitle">LET'S<br><span style="color:var(--yellow)">DRIVE.</span></h1>
+        <div class="sub" id="introSub">Follow the yellow route to the finish.</div>
+        <div class="tutorial-box" id="introBox">
+          <strong>New this route:</strong><br>
+          • Swipe to move the taxi one tile.<br>
+          • The yellow dotted line shows the recommended path.<br>
+          • Reach the 🏁 to finish the route.
+        </div>
+        <button id="introStartBtn">START ROUTE</button>
+      </div>
+    </div>
+
+    <!-- Busted -->
+    <div class="overlay" id="bustedScreen">
+      <div class="panel">
+        <div style="font-size:42px">🚨</div>
+        <div class="eyebrow" style="color:var(--red)">END OF THE ROAD</div>
+        <h1 style="color:var(--red)">BUSTED!</h1>
+        <div class="sub" id="bustedSub">The cops caught up. Bribe them to escape — or start over.</div>
+        <div class="row">
+          <button id="bribeBtn">BRIBE COP — R100</button>
+        </div>
+        <div class="row">
+          <button class="alt" id="adBribeBtn">WATCH AD TO ESCAPE</button>
+        </div>
+        <button class="ghost" id="bustedRetryBtn">RESTART ROUTE</button>
+      </div>
+    </div>
+
+    <!-- Out of fuel -->
+    <div class="overlay" id="outOfFuelScreen">
+      <div class="panel">
+        <div style="font-size:42px">⛽</div>
+        <div class="eyebrow" style="color:var(--red)">TANK EMPTY</div>
+        <h1>OUT OF<br><span style="color:var(--red)">FUEL.</span></h1>
+        <div class="sub">No fuel, no fare. Watch an ad for a free refill, or restart the route.</div>
+        <button id="adFuelBtn">WATCH AD — FREE REFILL</button>
+        <button class="ghost" id="fuelRetryBtn">RESTART ROUTE</button>
+      </div>
+    </div>
+
+    <!-- Refill -->
+    <div class="overlay" id="refillScreen">
+      <div class="panel">
+        <div style="font-size:42px">⛽</div>
+        <div class="eyebrow">FUEL STATION</div>
+        <h1>REFILL<br><span style="color:var(--yellow)">TANK?</span></h1>
+        <div class="sub" id="refillSub">Fuel is R1 per 1%. You have R0.</div>
+        <div class="row">
+          <button id="refillBtn">REFILL WITH CASH</button>
+        </div>
+        <div class="row">
+          <button class="alt" id="adRefillBtn">WATCH AD — FREE REFILL</button>
+        </div>
+        <button class="ghost" id="refillSkipBtn">NOT NOW</button>
+      </div>
+    </div>
+
+    <!-- Finish -->
+    <div class="overlay" id="finishScreen">
+      <div class="panel">
+        <div style="font-size:42px">✦</div>
+        <div class="eyebrow">ROUTE COMPLETE</div>
+        <h1>GOOD<br><span style="color:var(--yellow)">DRIVING.</span></h1>
+        <div class="sub" id="finishSub">You made it to your destination.</div>
+        <button id="nextBtn">NEXT ROUTE</button>
+      </div>
+    </div>
+  </main>
+
+  <footer class="hint">
+    SWIPE TO DRIVE &nbsp;·&nbsp; KEEP YOUR STREAK &nbsp;·&nbsp; REFILL AT GAS STATIONS
+  </footer>
+
+</div>
+
+<script>
+(() => {
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const wrap = document.getElementById('gameWrap');
+
+const screens = [
+  'startScreen','levelIntroScreen','bustedScreen','outOfFuelScreen','refillScreen','finishScreen'
+].map(id => document.getElementById(id));
+
+const levelTag = document.getElementById('levelTag');
+const fuelVal = document.getElementById('fuelVal');
+const cashVal = document.getElementById('cashVal');
+const fuelStat = document.getElementById('fuelStat');
+const streakVal = document.getElementById('streakVal');
+const streakStat = document.getElementById('streakStat');
+
+/* ============================================================
+   GRID / MAZE CONFIGURATION
+   ============================================================ */
+
+let gridSize = 5;
+let cellSize = 32;
+
+let maze = [];
+let route = [];
+let routeSet = new Set();
+
+let player = { x: 0, y: 0 };
+let cops = [];
+let passengers = [];
+let gasStations = [];
+
+let level = 1;
+let started = false;
+let ended = false;
+let steps = 0;
+
+/* fuel & money */
+let fuel = 100;
+let cash = 0;
+const PASSENGER_REWARD = 20;
+const BRIBE_COST = 100;
+const FUEL_COST_PER_PERCENT = 1;
+
+/* streak system */
+let streak = 0;          // consecutive on-route passenger pickups
+let bestStreak = 0;      // best streak this run (tracked for finish screen)
+const STREAK_BONUS_START = 2; // streak of 2+ gives bonus
+// Bonus = streak * 10 * multiplier. e.g. streak 3 = R30 bonus on top of R20.
+function streakBonus(n) {
+  if (n < STREAK_BONUS_START) return 0;
+  return (n - 1) * 10;
+}
+
+/* cop grace — cops cannot catch you within this many steps of the route start */
+const COP_GRACE_STEPS = 6;
+
+/* bribe / ad state */
+let bribedCopIndex = -1;
+let adUsedForBribe = false;
+let adUsedForFuel = false;
+
+/* drawn ad overlays */
+let adOverlayActive = false;
+let adOverlayText = '';
+let adTimer = 0;
+
+/* rendering offsets */
+let ox = 0;
+let oy = 0;
+let last = 0;
+
+/* ---------- SMOOTH MOVEMENT STATE ---------- */
+let playerVisual = { x: 0, y: 0 };
+let playerFacing = 1;
+
+const COP_SPEED = 2.6;
+const PLAYER_SPEED = 8.0;
+let copMoveTimer = 0;
+const COP_MOVE_INTERVAL = 0.95;
+
+/* popup notifications */
+let popups = []; // { text, x, y, age, color }
+
+/* directions: 0=up, 1=right, 2=down, 3=left */
+const DIRS = [
+  { x: 0, y: -1, wall: 0, opp: 2 },
+  { x: 1, y: 0, wall: 1, opp: 3 },
+  { x: 0, y: 1, wall: 2, opp: 0 },
+  { x: -1, y: 0, wall: 3, opp: 1 }
+];
+
+/* ============================================================
+   LEVEL CONFIGURATION
+   ============================================================ */
+
+const LEVELS = [
+  {
+    gridSize: 5,
+    passengerCount: 0,
+    gasCount: 0,
+    copCount: 0,
+    intro: {
+      eyebrow: 'ROUTE 01 — THE BASICS',
+      title: 'LET\'S<br><span style="color:var(--yellow)">DRIVE.</span>',
+      sub: 'Follow the yellow route to the finish.',
+      box: '<strong>This route:</strong><br>• Swipe (or arrow keys) to move one tile.<br>• The yellow dotted line is your route.<br>• Reach the 🏁 to finish.<br>• That\'s it — just drive!'
+    }
+  },
+  {
+    gridSize: 5,
+    passengerCount: 1,
+    gasCount: 0,
+    copCount: 0,
+    intro: {
+      eyebrow: 'ROUTE 02 — YOUR FIRST FARE',
+      title: 'PICK UP A<br><span style="color:var(--yellow)">PASSENGER.</span>',
+      sub: 'Passengers wait on your route and pay you when you drive over them.',
+      box: '<strong>New this route:</strong><br>• A 👤 passenger is waiting <strong>on the yellow route</strong>.<br>• Drive over them to pick them up.<br>• You earn <strong>R20</strong> per passenger.<br>• Your cash is shown in the top bar.'
+    }
+  },
+  {
+    gridSize: 7,
+    passengerCount: 2,
+    gasCount: 1,
+    copCount: 0,
+    intro: {
+      eyebrow: 'ROUTE 03 — FUEL & CASH',
+      title: 'FILL<br><span style="color:var(--yellow)">YOUR TANK.</span>',
+      sub: 'Each move uses 1% fuel. Detour to a gas station to refuel.',
+      box: '<strong>New this route:</strong><br>• Every move costs <strong>1% fuel</strong>.<br>• ⛽ gas stations are <strong>off the route</strong> — you must detour.<br>• Fuel costs <strong>R1 per 1%</strong>.<br>• <strong>Your fuel carries over between routes!</strong>'
+    }
+  },
+  {
+    gridSize: 7,
+    passengerCount: 3,
+    gasCount: 2,
+    copCount: 0,
+    intro: {
+      eyebrow: 'ROUTE 04 — STREAKS',
+      title: 'KEEP THE<br><span style="color:var(--yellow)">STREAK.</span>',
+      sub: 'Consecutive on-route pickups earn bonus cash.',
+      box: '<strong>New this route:</strong><br>• Pick up passengers <strong>without leaving the route</strong>.<br>• Each consecutive pickup increases your 🔥 streak.<br>• Streak 2+: bonus cash <strong>R10 × (streak−1)</strong>.<br>• Leaving the route resets your streak to 0.'
+    }
+  },
+  {
+    gridSize: 7,
+    passengerCount: 3,
+    gasCount: 2,
+    copCount: 1,
+    intro: {
+      eyebrow: 'ROUTE 05 — HEAT',
+      title: 'WATCH OUT<br><span style="color:var(--yellow)">FOR COPS.</span>',
+      sub: 'The police are onto you. Keep moving.',
+      box: '<strong>New this route:</strong><br>• A 🚓 cop will chase you through the maze.<br>• <strong>Cops can\'t catch you in the first few moves.</strong><br>• If caught, bribe them for R100 or watch an ad.<br>• Keep your cash up — you\'ll need it.'
+    }
+  },
+  {
+    gridSize: 9,
+    passengerCount: 4,
+    gasCount: 2,
+    copCount: 1,
+    intro: {
+      eyebrow: 'ROUTE 06 — FULL RUN',
+      title: 'THE FULL<br><span style="color:var(--yellow)">EXPERIENCE.</span>',
+      sub: 'Passengers, fuel, cops, streaks — everything is in play.',
+      box: '<strong>This route:</strong><br>• A bigger maze with more to manage.<br>• Pick up passengers, detour to refuel, avoid cops.<br>• Keep your streak alive for big bonuses.<br>• Good luck, driver.'
+    }
+  }
+];
+
+function getLevelConfig(lvl) {
+  if (lvl <= LEVELS.length) return LEVELS[lvl - 1];
+
+  const extra = lvl - LEVELS.length;
+  return {
+    gridSize: Math.min(15, 9 + Math.floor(extra / 2) * 2),
+    passengerCount: Math.min(6, 4 + Math.floor(extra / 3)),
+    gasCount: Math.min(3, 2 + Math.floor(extra / 4)),
+    copCount: Math.min(3, 1 + Math.floor(extra / 2)),
+    intro: {
+      eyebrow: 'ROUTE ' + String(lvl).padStart(2, '0'),
+      title: 'KEEP<br><span style="color:var(--yellow)">DRIVING.</span>',
+      sub: 'The city keeps growing. Stay sharp.',
+      box: '<strong>This route:</strong><br>• A bigger maze and more hazards.<br>• Manage fuel, fares, and police.<br>• Keep your streak for bonus cash.<br>• Reach the 🏁 to finish.'
+    }
+  };
+}
+
+/* ---------- UI helpers ---------- */
+
+function show(id) {
+  screens.forEach(s => s.classList.remove('show'));
+  if (id) document.getElementById(id).classList.add('show');
+}
+
+function updateHUD() {
+  fuelVal.textContent = Math.round(fuel);
+  cashVal.textContent = cash;
+  streakVal.textContent = streak;
+  fuelStat.classList.toggle('fuel-low', fuel <= 20);
+  streakStat.classList.toggle('streak-hot', streak >= STREAK_BONUS_START);
+}
+
+function showAdOverlay(text, duration) {
+  adOverlayActive = true;
+  adOverlayText = text;
+  adTimer = duration;
+}
+
+function addPopup(text, gx, gy, color) {
+  popups.push({
+    text,
+    x: gx,
+    y: gy,
+    age: 0,
+    color: color || '#ffd34e'
+  });
+}
+
+/* ---------- resize ---------- */
+
+function resize() {
+  const r = wrap.getBoundingClientRect();
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+
+  canvas.width = Math.max(1, Math.floor(r.width * dpr));
+  canvas.height = Math.max(1, Math.floor(r.height * dpr));
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const worldSize = Math.min(r.width, r.height) - 20;
+  cellSize = worldSize / gridSize;
+
+  const totalWidth = gridSize * cellSize;
+  const totalHeight = gridSize * cellSize;
+
+  ox = (r.width - totalWidth) / 2;
+  oy = (r.height - totalHeight) / 2;
+
+  draw();
+}
+
+/* ---------- maze helpers ---------- */
+
+function cell(x, y) { return maze[y][x]; }
+function key(x, y) { return x + ',' + y; }
+function inside(x, y) { return x >= 0 && y >= 0 && x < gridSize && y < gridSize; }
+
+function canMove(x, y, i) {
+  const d = DIRS[i];
+  const nx = x + d.x;
+  const ny = y + d.y;
+  if (!inside(nx, ny)) return false;
+  return !cell(x, y).walls[i];
+}
+
+/* ---------- maze generation ---------- */
+
+function generateMaze(config) {
+  gridSize = config.gridSize;
+
+  maze = [];
+  for (let y = 0; y < gridSize; y++) {
+    maze[y] = [];
+    for (let x = 0; x < gridSize; x++) {
+      maze[y][x] = { walls: [true, true, true, true], visited: false };
+    }
+  }
+
+  const stack = [{ x: 0, y: 0 }];
+  cell(0, 0).visited = true;
+
+  while (stack.length) {
+    const p = stack[stack.length - 1];
+
+    const options = DIRS.filter((d, i) => {
+      const nx = p.x + d.x;
+      const ny = p.y + d.y;
+      return inside(nx, ny) && !cell(nx, ny).visited;
+    });
+
+    if (options.length) {
+      const d = options[Math.floor(Math.random() * options.length)];
+      const nx = p.x + d.x;
+      const ny = p.y + d.y;
+
+      cell(p.x, p.y).walls[d.wall] = false;
+      cell(nx, ny).walls[d.opp] = false;
+      cell(nx, ny).visited = true;
+      stack.push({ x: nx, y: ny });
+    } else {
+      stack.pop();
+    }
+  }
+
+  // Extra loops / shortcuts.
+  for (let y = 0; y < gridSize; y++) {
+    for (let x = 0; x < gridSize; x++) {
+      for (let d = 0; d < 2; d++) {
+        const nx = x + DIRS[d].x;
+        const ny = y + DIRS[d].y;
+        if (inside(nx, ny) && cell(x, y).walls[d] && Math.random() < 0.22) {
+          cell(x, y).walls[d] = false;
+          cell(nx, ny).walls[DIRS[d].opp] = false;
+        }
+      }
+    }
+  }
+
+  const start = { x: 0, y: 0 };
+  const finish = { x: gridSize - 1, y: gridSize - 1 };
+
+  route = findPath(start, finish);
+  routeSet = new Set(route.map(p => key(p.x, p.y)));
+
+  if (route.length === 0) {
+    for (let x = 0; x < gridSize; x++) {
+      cell(x, 0).walls[2] = false;
+      if (x < gridSize - 1) cell(x, 1).walls[0] = false;
+    }
+    for (let y = 0; y < gridSize; y++) {
+      cell(gridSize - 1, y).walls[3] = false;
+      if (y < gridSize - 1) cell(gridSize - 2, y).walls[1] = false;
+    }
+    route = findPath(start, finish);
+    routeSet = new Set(route.map(p => key(p.x, p.y)));
+  }
+
+  player = { x: 0, y: 0 };
+  playerVisual = { x: 0, y: 0 };
+  playerFacing = 1;
+
+  // Cops — spawn outside grace zone.
+  cops = [];
+  let copAttempts = 0;
+  while (cops.length < config.copCount && copAttempts < 500) {
+    copAttempts++;
+    const pos = randomPosition();
+    const distFromStart = Math.abs(pos.x) + Math.abs(pos.y);
+    if (distFromStart < COP_GRACE_STEPS) continue;
+    if (cops.some(c => c.x === pos.x && c.y === pos.y)) continue;
+
+    const validDirs = [];
+    for (let i = 0; i < 4; i++) {
+      if (canMove(pos.x, pos.y, i)) validDirs.push(i);
+    }
+    const facing = validDirs.length
+      ? validDirs[Math.floor(Math.random() * validDirs.length)]
+      : 1;
+
+    cops.push({
+      x: pos.x, y: pos.y,
+      vx: pos.x, vy: pos.y,
+      facing,
+      lastDir: facing
+    });
+  }
+  while (cops.length < config.copCount) {
+    cops.push({
+      x: gridSize - 1, y: gridSize - 1,
+      vx: gridSize - 1, vy: gridSize - 1,
+      facing: 3, lastDir: 3
+    });
+  }
+
+  // Passengers on route.
+  passengers = [];
+  if (config.passengerCount > 0 && route.length > 2) {
+    const total = config.passengerCount;
+    for (let i = 0; i < total; i++) {
+      let idx = Math.floor((i + 1) * (route.length - 1) / (total + 1));
+      idx = Math.max(1, Math.min(route.length - 2, idx));
+
+      const p = route[idx];
+      if (!p) continue;
+      if (passengers.some(q => q.x === p.x && q.y === p.y)) continue;
+
+      passengers.push({ x: p.x, y: p.y, got: false });
+    }
+  }
+
+  // Gas stations off route.
+  gasStations = [];
+  let attempts = 0;
+  while (gasStations.length < config.gasCount && attempts < 500) {
+    attempts++;
+    const gx = 1 + Math.floor(Math.random() * (gridSize - 2));
+    const gy = 1 + Math.floor(Math.random() * (gridSize - 2));
+
+    if (gx === 0 && gy === 0) continue;
+    if (gx === gridSize - 1 && gy === gridSize - 1) continue;
+    if (routeSet.has(key(gx, gy))) continue;
+    if (gasStations.some(g => g.x === gx && g.y === gy)) continue;
+    if (passengers.some(p => p.x === gx && p.y === gy)) continue;
+
+    let reachable = false;
+    for (let i = 0; i < 4; i++) {
+      if (canMove(gx, gy, i)) { reachable = true; break; }
+    }
+    if (!reachable) continue;
+
+    gasStations.push({ x: gx, y: gy });
+  }
+
+  steps = 0;
+  ended = false;
+
+  adUsedForBribe = false;
+  adUsedForFuel = false;
+  bribedCopIndex = -1;
+
+  copMoveTimer = 0;
+  popups = [];
+}
+
+/* ---------- pathfinding (BFS) ---------- */
+
+function findPath(a, b) {
+  const q = [[a]];
+  const visited = new Set([key(a.x, a.y)]);
+
+  while (q.length) {
+    const path = q.shift();
+    const p = path[path.length - 1];
+
+    if (p.x === b.x && p.y === b.y) return path;
+
+    for (let i = 0; i < 4; i++) {
+      if (!canMove(p.x, p.y, i)) continue;
+      const d = DIRS[i];
+      const nx = p.x + d.x;
+      const ny = p.y + d.y;
+      const k = key(nx, ny);
+      if (visited.has(k)) continue;
+      visited.add(k);
+      q.push([...path, { x: nx, y: ny }]);
+    }
+  }
+
+  return [];
+}
+
+function randomPosition() {
+  let attempts = 0;
+  while (attempts < 200) {
+    attempts++;
+    const x = Math.floor(Math.random() * gridSize);
+    const y = Math.floor(Math.random() * gridSize);
+    if (x === 0 && y === 0) continue;
+    if (x === gridSize - 1 && y === gridSize - 1) continue;
+    return { x, y };
+  }
+  return { x: gridSize - 1, y: 0 };
+}
+
+/* ---------- player movement ---------- */
+
+function movePlayer(i) {
+  if (!started || ended || adOverlayActive) return;
+  if (!canMove(player.x, player.y, i)) return;
+
+  fuel = Math.max(0, fuel - 1);
+  updateHUD();
+
+  if (fuel <= 0) {
+    started = false;
+    ended = true;
+    show('outOfFuelScreen');
+    return;
+  }
+
+  const d = DIRS[i];
+  player.x += d.x;
+  player.y += d.y;
+  steps++;
+  playerFacing = i;
+
+  const onRoute = routeSet.has(key(player.x, player.y));
+
+  // Streak logic — only on-route pickups count.
+  // Leaving the route breaks the streak immediately.
+  if (!onRoute) {
+    if (streak > 0) {
+      addPopup('STREAK LOST', player.x, player.y, '#ff5d62');
+      streak = 0;
+      updateHUD();
+    }
+  }
+
+  // Passenger pickup.
+  passengers.forEach(p => {
+    if (!p.got && p.x === player.x && p.y === player.y) {
+      p.got = true;
+
+      if (onRoute) {
+        streak++;
+        if (streak > bestStreak) bestStreak = streak;
+        const bonus = streakBonus(streak);
+        const total = PASSENGER_REWARD + bonus;
+        cash += total;
+
+        if (bonus > 0) {
+          addPopup('+' + total + ' (🔥' + streak + ')', player.x, player.y, '#ffb347');
+        } else {
+          addPopup('+' + total, player.x, player.y, '#7bdc8a');
+        }
+      } else {
+        // Off-route pickup — no streak, but still get base fare.
+        cash += PASSENGER_REWARD;
+        streak = 0;
+        addPopup('+' + PASSENGER_REWARD + ' (off-route)', player.x, player.y, '#7bdc8a');
+      }
+      updateHUD();
+    }
+  });
+
+  gasStations.forEach(g => {
+    if (g.x === player.x && g.y === player.y) {
+      started = false;
+      ended = false;
+      showRefillScreen();
+    }
+  });
+
+  checkFinish();
+  draw();
+}
+
+function showRefillScreen() {
+  show('refillScreen');
+  const sub = document.getElementById('refillSub');
+  const payBtn = document.getElementById('refillBtn');
+  const adBtn = document.getElementById('adRefillBtn');
+
+  const maxAffordable = Math.min(100 - fuel, cash);
+  const canAfford = maxAffordable > 0;
+
+  sub.textContent = `Fuel costs R${FUEL_COST_PER_PERCENT} per 1%. You have R${cash}. Tank: ${Math.round(fuel)}%.`;
+
+  payBtn.disabled = !canAfford;
+  payBtn.style.opacity = canAfford ? 1 : 0.5;
+  payBtn.textContent = canAfford
+    ? `REFILL ${maxAffordable}% — R${maxAffordable}`
+    : `NEED CASH TO REFILL`;
+
+  adBtn.style.display = adUsedForFuel ? 'none' : '';
+}
+
+/* ---------- police AI (forward-only, busts you) ---------- */
+
+function updateCops(dt) {
+  if (!started || ended || adOverlayActive) return;
+  if (cops.length === 0) return;
+
+  // Smooth visual lerp toward logical grid position.
+  cops.forEach(cop => {
+    const dx = cop.x - cop.vx;
+    const dy = cop.y - cop.vy;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist > 0.01) {
+      const step = Math.min(dist, COP_SPEED * dt);
+      cop.vx += (dx / dist) * step;
+      cop.vy += (dy / dist) * step;
+    } else {
+      cop.vx = cop.x;
+      cop.vy = cop.y;
+    }
+  });
+
+  // Bust check — runs every frame, not just on decisions.
+  // Uses visual distance so you can see the cop catch you.
+  const inGrace = steps < COP_GRACE_STEPS;
+  if (!inGrace) {
+    cops.forEach(cop => {
+      const dx = cop.vx - playerVisual.x;
+      const dy = cop.vy - playerVisual.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 0.6) {
+        handleCaught(cops.indexOf(cop));
+      }
+    });
+  }
+
+  // Decision timer — cops choose a new cell every COP_MOVE_INTERVAL seconds.
+  copMoveTimer += dt;
+  if (copMoveTimer < COP_MOVE_INTERVAL) return;
+  copMoveTimer = 0;
+
+  cops.forEach(cop => {
+    const openDirs = [];
+    for (let i = 0; i < 4; i++) {
+      if (canMove(cop.x, cop.y, i)) openDirs.push(i);
+    }
+    if (openDirs.length === 0) return;
+
+    const reverseDir = (cop.facing + 2) % 4;
+    let candidates = openDirs.filter(i => i !== reverseDir);
+    if (candidates.length === 0) candidates = openDirs;
+
+    let chosenDir;
+
+    // Prefer continuing forward.
+    if (candidates.includes(cop.facing)) {
+      chosenDir = cop.facing;
+    } else {
+      // Otherwise turn toward the player using a dot-product score.
+      const playerDx = player.x - cop.x;
+      const playerDy = player.y - cop.y;
+      let bestScore = -Infinity;
+      candidates.forEach(dir => {
+        const d = DIRS[dir];
+        const score = d.x * playerDx + d.y * playerDy;
+        if (score > bestScore) {
+          bestScore = score;
+          chosenDir = dir;
+        }
+      });
+    }
+
+    cop.facing = chosenDir;
+    cop.lastDir = chosenDir;
+    cop.x += DIRS[chosenDir].x;
+    cop.y += DIRS[chosenDir].y;
+  });
+}
+
+function handleCaught(copIndex) {
+  if (adOverlayActive || ended) return;
+
+  ended = true;
+  started = false;
+  bribedCopIndex = copIndex;
+
+  // Streak is lost when busted.
+  streak = 0;
+  updateHUD();
+
+  const sub = document.getElementById('bustedSub');
+  const bribeBtn = document.getElementById('bribeBtn');
+  const adBribeBtn = document.getElementById('adBribeBtn');
+
+  bribeBtn.disabled = cash < BRIBE_COST;
+  bribeBtn.style.opacity = cash < BRIBE_COST ? 0.5 : 1;
+  bribeBtn.textContent = cash >= BRIBE_COST
+    ? `BRIBE COP — R${BRIBE_COST}`
+    : `NEED R${BRIBE_COST} TO BRIBE`;
+
+  adBribeBtn.style.display = adUsedForBribe ? 'none' : '';
+
+  sub.textContent = `The cops caught up. Pay R${BRIBE_COST} to make one disappear, or watch an ad.`;
+
+  show('bustedScreen');
+}
+
+/* ---------- finish ---------- */
+
+function checkFinish() {
+  const fx = gridSize - 1;
+  const fy = gridSize - 1;
+  if (player.x === fx && player.y === fy) {
+    ended = true;
+    started = false;
+    const sub = document.getElementById('finishSub');
+    const streakText = bestStreak >= STREAK_BONUS_START
+      ? ` Best streak: 🔥${bestStreak}.`
+      : '';
+    sub.textContent = `You made it with R${cash} in fares. Fuel carried over: ${Math.round(fuel)}%.${streakText}`;
+    show('finishScreen');
+  }
+}
+
+/* ---------- update ---------- */
+
+function update(dt) {
+  if (adOverlayActive) {
+    adTimer -= dt;
+    if (adTimer <= 0) adOverlayActive = false;
+    return;
+  }
+
+  // Smooth player visual.
+  const pdx = player.x - playerVisual.x;
+  const pdy = player.y - playerVisual.y;
+  const pdist = Math.hypot(pdx, pdy);
+  if (pdist > 0.001) {
+    const step = Math.min(pdist, PLAYER_SPEED * dt);
+    playerVisual.x += (pdx / pdist) * step;
+    playerVisual.y += (pdy / pdist) * step;
+  } else {
+    playerVisual.x = player.x;
+    playerVisual.y = player.y;
+  }
+
+  // Cops.
+  updateCops(dt);
+
+  // Popups.
+  popups.forEach(p => { p.age += dt; });
+  popups = popups.filter(p => p.age < 1.2);
+}
+
+/* ============================================================
+   DRAWING
+   ============================================================ */
+
+function drawBackground() {
+  const W = wrap.clientWidth;
+  const H = wrap.clientHeight;
+  ctx.fillStyle = '#1b2931';
+  ctx.fillRect(0, 0, W, H);
+}
+
+function drawRoute() {
+  if (route.length < 2) return;
+
+  ctx.save();
+
+  route.forEach(p => {
+    const x = ox + p.x * cellSize;
+    const y = oy + p.y * cellSize;
+    ctx.fillStyle = '#ffd34e';
+    ctx.globalAlpha = 0.10;
+    ctx.fillRect(x + 2, y + 2, cellSize - 4, cellSize - 4);
+  });
+  ctx.globalAlpha = 1;
+
+  ctx.beginPath();
+  route.forEach((p, i) => {
+    const x = ox + p.x * cellSize + cellSize / 2;
+    const y = oy + p.y * cellSize + cellSize / 2;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+
+  ctx.strokeStyle = '#ffd34e';
+  ctx.lineWidth = Math.max(2, cellSize * 0.10);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.setLineDash([cellSize * 0.14, cellSize * 0.18]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.restore();
+}
+
+function drawWalls() {
+  ctx.save();
+  ctx.strokeStyle = '#c2d4e3';
+  ctx.lineWidth = Math.max(1.5, cellSize * 0.07);
+  ctx.lineCap = 'round';
+
+  for (let y = 0; y < gridSize; y++) {
+    for (let x = 0; x < gridSize; x++) {
+      const c = cell(x, y);
+      const px = ox + x * cellSize;
+      const py = oy + y * cellSize;
+
+      ctx.beginPath();
+      if (c.walls[0]) { ctx.moveTo(px, py); ctx.lineTo(px + cellSize, py); }
+      if (c.walls[1]) { ctx.moveTo(px + cellSize, py); ctx.lineTo(px + cellSize, py + cellSize); }
+      if (c.walls[2]) { ctx.moveTo(px, py + cellSize); ctx.lineTo(px + cellSize, py + cellSize); }
+      if (c.walls[3]) { ctx.moveTo(px, py); ctx.lineTo(px, py + cellSize); }
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawEmojiAt(icon, fx, fy, size, rotation) {
+  const cx = ox + fx * cellSize + cellSize / 2;
+  const cy = oy + fy * cellSize + cellSize / 2;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (rotation) ctx.rotate(rotation);
+  ctx.font = `${size}px system-ui`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(icon, 0, 0);
+  ctx.restore();
+}
+
+function drawPassengers() {
+  passengers.forEach(p => {
+    if (p.got) return;
+    drawEmojiAt('👤', p.x, p.y, cellSize * 0.55, 0);
+  });
+}
+
+function drawGasStations() {
+  gasStations.forEach(g => {
+    const cx = ox + g.x * cellSize + cellSize / 2;
+    const cy = oy + g.y * cellSize + cellSize / 2;
+
+    ctx.save();
+    ctx.fillStyle = '#7bdc8a';
+    ctx.globalAlpha = 0.18 + 0.08 * Math.sin(performance.now() * 0.004);
+    ctx.beginPath();
+    ctx.arc(cx, cy, cellSize * 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    drawEmojiAt('⛽', g.x, g.y, cellSize * 0.5, 0);
+  });
+}
+
+function drawDestination() {
+  drawEmojiAt('🏁', gridSize - 1, gridSize - 1, cellSize * 0.65, 0);
+}
+
+function drawCops() {
+  const inGrace = steps < COP_GRACE_STEPS;
+
+  cops.forEach(c => {
+    const rotation = (c.facing === 1) ? 0
+                   : (c.facing === 2) ? Math.PI / 2
+                   : (c.facing === 3) ? Math.PI
+                   : -Math.PI / 2;
+
+    drawEmojiAt('🚓', c.vx, c.vy, cellSize * 0.65, rotation);
+
+    if (inGrace) {
+      const cx = ox + c.vx * cellSize + cellSize / 2;
+      const cy = oy + c.vy * cellSize + cellSize * 0.1;
+      ctx.font = `${cellSize * 0.28}px system-ui`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🛡️', cx, cy);
+    }
+  });
+}
+
+function drawPlayer() {
+  const rotation = (playerFacing === 1) ? 0
+                  : (playerFacing === 2) ? Math.PI / 2
+                  : (playerFacing === 3) ? Math.PI
+                  : -Math.PI / 2;
+
+  drawEmojiAt('🚕', playerVisual.x, playerVisual.y, cellSize * 0.68, rotation);
+}
+
+function drawPopups() {
+  popups.forEach(p => {
+    const t = p.age / 1.2;
+    const alpha = Math.max(0, 1 - t);
+    const rise = t * cellSize * 0.9;
+
+    const cx = ox + p.x * cellSize + cellSize / 2;
+    const cy = oy + p.y * cellSize + cellSize / 2 - rise;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = p.color;
+    ctx.font = `900 ${cellSize * 0.32}px system-ui`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = 'rgba(16,24,32,0.85)';
+    ctx.lineWidth = Math.max(2, cellSize * 0.05);
+    ctx.strokeText(p.text, cx, cy);
+    ctx.fillText(p.text, cx, cy);
+    ctx.restore();
+  });
+}
+
+function drawAdOverlay() {
+  if (!adOverlayActive) return;
+  const W = wrap.clientWidth;
+  const H = wrap.clientHeight;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(16,24,32,0.92)';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.fillStyle = '#ffd34e';
+  ctx.font = '800 13px Inter, system-ui';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('📺 SPONSOR MESSAGE', W / 2, H / 2 - 24);
+
+  ctx.fillStyle = '#f7f8f5';
+  ctx.font = '600 15px Inter, system-ui';
+  ctx.fillText(adOverlayText, W / 2, H / 2 + 4);
+
+  ctx.fillStyle = '#9ba9ae';
+  ctx.font = '600 11px Inter, system-ui';
+  ctx.fillText(`Reward in ${Math.ceil(adTimer)}s…`, W / 2, H / 2 + 34);
+
+  const barW = Math.min(W * 0.6, 220);
+  const barX = (W - barW) / 2;
+  const barY = H / 2 + 60;
+  ctx.fillStyle = '#2a3a44';
+  ctx.fillRect(barX, barY, barW, 6);
+  const pct = 1 - Math.max(0, adTimer) / 3;
+  ctx.fillStyle = '#ffd34e';
+  ctx.fillRect(barX, barY, barW * pct, 6);
+
+  ctx.restore();
+}
+
+function draw() {
+  const W = wrap.clientWidth;
+  const H = wrap.clientHeight;
+  ctx.clearRect(0, 0, W, H);
+
+  if (!maze.length) return;
+
+  drawBackground();
+  drawRoute();
+  drawWalls();
+  drawPassengers();
+  drawGasStations();
+  drawDestination();
+  drawCops();
+  drawPlayer();
+  drawPopups();
+  drawAdOverlay();
+}
+
+/* ---------- game loop ---------- */
+
+function loop(t) {
+  const dt = Math.min(0.05, (t - last) / 1000 || 0);
+  last = t;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+/* ============================================================
+   LEVEL FLOW
+   ============================================================ */
+
+function startLevel() {
+  const config = getLevelConfig(level);
+  generateMaze(config);
+
+  if (level === 1) {
+    fuel = 100;
+    cash = 0;
+    bestStreak = 0;
+  }
+  // Fuel, cash, streak persist across routes.
+
+  streak = 0;
+
+  levelTag.textContent = 'ROUTE ' + String(level).padStart(2, '0');
+  updateHUD();
+  resize();
+  show(null);
+
+  showLevelIntro(config.intro);
+}
+
+function showLevelIntro(intro) {
+  document.getElementById('introEyebrow').textContent = intro.eyebrow;
+  document.getElementById('introTitle').innerHTML = intro.title;
+  document.getElementById('introSub').textContent = intro.sub;
+  document.getElementById('introBox').innerHTML = intro.box;
+
+  show('levelIntroScreen');
+}
+
+/* ---------- controls ---------- */
+
+let touch = null;
+
+canvas.addEventListener('pointerdown', e => {
+  touch = { x: e.clientX, y: e.clientY };
+  canvas.setPointerCapture(e.pointerId);
+});
+
+canvas.addEventListener('pointerup', e => {
+  if (!touch) return;
+  const dx = e.clientX - touch.x;
+  const dy = e.clientY - touch.y;
+  touch = null;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 18) return;
+
+  if (Math.abs(dx) > Math.abs(dy)) {
+    movePlayer(dx > 0 ? 1 : 3);
+  } else {
+    movePlayer(dy > 0 ? 2 : 0);
+  }
+});
+
+window.addEventListener('keydown', e => {
+  const map = {
+    ArrowUp: 0, w: 0,
+    ArrowRight: 1, d: 1,
+    ArrowDown: 2, s: 2,
+    ArrowLeft: 3, a: 3
+  };
+  if (map[e.key] !== undefined) {
+    e.preventDefault();
+    movePlayer(map[e.key]);
+  }
+});
+
+/* ---------- buttons ---------- */
+
+document.getElementById('startBtn').onclick = () => {
+  level = 1;
+  fuel = 100;
+  cash = 0;
+  streak = 0;
+  bestStreak = 0;
+  startLevel();
+};
+
+document.getElementById('introStartBtn').onclick = () => {
+  show(null);
+  started = true;
+  ended = false;
+  draw();
+};
+
+document.getElementById('nextBtn').onclick = () => {
+  level++;
+  startLevel();
+};
+
+document.getElementById('bustedRetryBtn').onclick = () => {
+  show(null);
+  startLevel();
+};
+
+document.getElementById('fuelRetryBtn').onclick = () => {
+  show(null);
+  startLevel();
+};
+
+document.getElementById('bribeBtn').onclick = () => {
+  if (cash < BRIBE_COST) return;
+  if (bribedCopIndex < 0 || bribedCopIndex >= cops.length) return;
+
+  cash -= BRIBE_COST;
+  cops.splice(bribedCopIndex, 1);
+  bribedCopIndex = -1;
+
+  updateHUD();
+  show(null);
+  started = true;
+  ended = false;
+  draw();
+};
+
+document.getElementById('adBribeBtn').onclick = () => {
+  adUsedForBribe = true;
+  const idx = bribedCopIndex;
+  if (idx >= 0 && idx < cops.length) {
+    cops.splice(idx, 1);
+    bribedCopIndex = -1;
+  }
+  show(null);
+  showAdOverlay('Escape granted — cop removed!', 3);
+  setTimeout(() => {
+    started = true;
+    ended = false;
+    draw();
+  }, 3000);
+};
+
+document.getElementById('refillBtn').onclick = () => {
+  const maxAffordable = Math.min(100 - fuel, cash);
+  if (maxAffordable <= 0) return;
+
+  cash -= maxAffordable;
+  fuel += maxAffordable;
+
+  updateHUD();
+  show(null);
+  started = true;
+  ended = false;
+  draw();
+};
+
+document.getElementById('adRefillBtn').onclick = () => {
+  adUsedForFuel = true;
+  show(null);
+  showAdOverlay('Fuel tank topped up!', 3);
+  setTimeout(() => {
+    fuel = 100;
+    updateHUD();
+    started = true;
+    ended = false;
+    draw();
+  }, 3000);
+};
+
+document.getElementById('refillSkipBtn').onclick = () => {
+  show(null);
+  started = true;
+  ended = false;
+  draw();
+};
+
+document.getElementById('adFuelBtn').onclick = () => {
+  show(null);
+  showAdOverlay('Free fuel refill incoming!', 3);
+  setTimeout(() => {
+    fuel = 100;
+    updateHUD();
+    started = true;
+    ended = false;
+    draw();
+  }, 3000);
+};
+
+/* ---------- init ---------- */
+
+new ResizeObserver(resize).observe(wrap);
+
+gridSize = 5;
+maze = Array.from({ length: gridSize }, () =>
+  Array.from({ length: gridSize }, () => ({
+    walls: [true, true, true, true],
+    visited: false
+  }))
+);
+fuel = 100;
+cash = 0;
+updateHUD();
+resize();
+
+requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>
